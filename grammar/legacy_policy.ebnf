@@ -1,0 +1,71 @@
+
+   EverNote Digital Legacy Vault - Legacy Policy Language Grammar (EBNF)
+   Task: 2.01 (EN-10)
+   Standard: ISO/IEC 14977 Extended Backus-Naur Form
+
+policy_program      = { statement } ;
+
+statement           = beneficiary_decl
+                    | protocol_perm_stmt
+                    | letter_release_stmt
+                    | custody_transfer_stmt
+                    | default_mode_stmt
+                    | memory_access_stmt ;
+
+(* 1. Beneficiary Declaration *)
+beneficiary_decl    = "BENEFICIARY" , identifier , "ROLE" , role_type , [ "RELATION" , string_literal ] , ";" ;
+
+(* 2. Protocol Permissions (Emergency / Crisis / Memorial Trigger States) *)
+protocol_perm_stmt  = "PROTOCOL" , protocol_state , "ALLOW" , action_list , "FOR" , target_subject , [ condition_clause ] , ";" ;
+
+(* 3. Letter / Time-Capsule Release Rules *)
+letter_release_stmt = "RELEASE" , "LETTER" , string_literal , "TO" , target_subject , release_trigger , ";" ;
+
+(* 4. Vault Custody Transfer Rules *)
+custody_transfer_stmt = "TRANSFER" , "CUSTODY" , "TO" , identifier , "WHEN" , trigger_event , [ "REQUIRE" , verification_method ] , ";" ;
+
+(* 5. Default Writing & Privacy Mode *)
+default_mode_stmt   = "DEFAULT" , "MODE" , writing_mode , [ "SENSITIVITY" , sensitivity_level ] , ";" ;
+
+(* 6. Granular Memory Access Rule (Maps directly to Prolog access engine) *)
+memory_access_stmt  = access_decision , "ACCESS" , "TO" , memory_selector , "FOR" , target_subject , [ condition_clause ] , ";" ;
+
+(* --- Clauses & Terminals --- *)
+release_trigger     = "ON" , date_literal
+                    | "AFTER" , duration_literal
+                    | "WHEN" , trigger_event ;
+
+condition_clause    = "IF" , condition_expr ;
+
+condition_expr      = single_condition , { logical_op , single_condition } ;
+
+single_condition    = "STATE" , "IS" , protocol_state
+                    | "AGE" , comparison_op , integer
+                    | "DATE" , comparison_op , date_literal
+                    | "VERIFIED" , "BY" , verification_method ;
+
+memory_selector     = "ALL" , "MEMORIES"
+                    | "TAG" , string_literal
+                    | "ENTRY" , identifier ;
+
+action_list         = action_type , { "," , action_type } ;
+target_subject      = identifier | "ALL_BENEFICIARIES" ;
+
+protocol_state      = "NORMAL" | "CHECKIN_OVERDUE" | "EMERGENCY" | "MEMORIAL" ;
+role_type           = "ASKER" | "TRUSTEE" | "EXECUTOR" ;
+action_type         = "READ_MEMORIES" | "ASK_AI" | "UNLOCK_LETTERS" | "CONFIRM_STATUS" ;
+writing_mode        = "PRIVATE" | "FAMILY_SHARED" | "AI_INDEXED" ;
+sensitivity_level   = "LOW" | "MEDIUM" | "HIGH" | "SEALED" ;
+access_decision     = "ALLOW" | "DENY" ;
+verification_method = "FACE_ID" | "TWO_TRUSTEES" | "DEATH_CERTIFICATE" ;
+trigger_event       = "INACTIVITY_90_DAYS" | "TRUSTEE_CONSENSUS" | "MEMORIAL_ACTIVATED" ;
+logical_op          = "AND" | "OR" ;
+comparison_op       = "==" | "!=" | ">=" | "<=" | ">" | "<" ;
+
+identifier          = letter , { letter | digit | "_" } ;
+string_literal      = '"' , { character } , '"' ;
+date_literal        = digit , digit , digit , digit , "-" , digit , digit , "-" , digit , digit ;
+duration_literal    = integer , ( "DAYS" | "MONTHS" | "YEARS" ) ;
+integer             = digit , { digit } ;
+letter              = "A".."Z" | "a".."z" ;
+digit               = "0".."9" ;
