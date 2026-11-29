@@ -30,3 +30,8 @@ evernote-legacy-vault/
 ├── tests/                # Unit, parser, Prolog rule, and integration test suites
 ├── docs/                 # Project proposal, tech stack decision note, UML diagrams, AI design note
 └── reports/              # Sprint status reports, evaluation write-ups, and final defense docs
+
+## Running the Frontend Skeleton
+1. cd frontend
+2. npm install
+3. npm run dev
