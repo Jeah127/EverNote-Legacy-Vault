@@ -1,6 +1,6 @@
 from __future__ import annotations
-from dataclasses import dataclass, field
-from datetime import datetime
+from abc import ABC, abstractmethod
+from datetime import date, datetime, timezone
 from typing import Dict, List, Optional
 
 
@@ -8,15 +8,153 @@ class VaultAccessDeniedError(PermissionError):
     """Raised when an unauthorized user or protocol attempts to access vault contents."""
 
 
-@dataclass(frozen=True)
-class DiaryEntry:
-    """Immutable representation of a single memory/diary entry stored in a Vault."""
-    entry_id: str
-    title: str
-    content: str
-    tags: List[str] = field(default_factory=list)
-    sensitivity: str = "MEDIUM"
-    created_at: str = field(default_factory=lambda: datetime.utcnow().isoformat())
+class Entry(ABC):
+    """Abstract base class for all vault entries supporting polymorphic operations."""
+
+    def __init__(
+        self,
+        entry_id: str,
+        title: str,
+        text: str = "",
+        entry_date: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        sensitivity: str = "MEDIUM",
+        content: Optional[str] = None,  # Backward-compatible alias for text
+    ) -> None:
+        resolved_text = content if content is not None and text == "" else text
+        self.entry_id = entry_id
+        self.title = title
+        self.text = resolved_text
+        self.date = entry_date or datetime.now(timezone.utc).date().isoformat()
+        self.tags: List[str] = list(tags) if tags else []
+        self.sensitivity = sensitivity
+
+    @property
+    def content(self) -> str:
+        """Alias for `text` to preserve compatibility with existing vault consumers."""
+        return self.text
+
+    @abstractmethod
+    def describe(self) -> str:
+        """Returns a formatted description tailored to the concrete entry subtype."""
+
+    def summarize(self, max_length: int = 80) -> str:
+        """Returns a concise summary of the entry text."""
+        clean_text = " ".join(self.text.split())
+        if len(clean_text) <= max_length:
+            return f"[{self.title}] {clean_text}"
+        return f"[{self.title}] {clean_text[: max_length - 3].rstrip()}..."
+
+    @abstractmethod
+    def is_readable(self, current_date: Optional[str] = None, requester_id: Optional[str] = None) -> bool:
+        """Polymorphic readability check without requiring callers to inspect entry subtype."""
+
+
+class DiaryEntry(Entry):
+    """Standard personal diary or memory entry."""
+
+    def __init__(
+        self,
+        entry_id: str,
+        title: str,
+        text: str = "",
+        entry_date: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        sensitivity: str = "MEDIUM",
+        mood: Optional[str] = None,
+        content: Optional[str] = None,
+    ) -> None:
+        super().__init__(
+            entry_id=entry_id,
+            title=title,
+            text=text,
+            entry_date=entry_date,
+            tags=tags,
+            sensitivity=sensitivity,
+            content=content,
+        )
+        self.mood = mood
+
+    def describe(self) -> str:
+        mood_info = f" | Mood: {self.mood}" if self.mood else ""
+        tag_info = f" | Tags: {', '.join(self.tags)}" if self.tags else ""
+        return f"Diary Entry '{self.title}' ({self.date}){mood_info}{tag_info}"
+
+    def is_readable(self, current_date: Optional[str] = None, requester_id: Optional[str] = None) -> bool:
+        return True
+
+
+class LetterOfWishes(Entry):
+    """Sealed letter addressed to a specific recipient with a scheduled release date."""
+
+    def __init__(
+        self,
+        entry_id: str,
+        title: str,
+        text: str,
+        recipient: str,
+        release_date: str,
+        entry_date: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        sensitivity: str = "SEALED",
+    ) -> None:
+        super().__init__(
+            entry_id=entry_id,
+            title=title,
+            text=text,
+            entry_date=entry_date,
+            tags=tags,
+            sensitivity=sensitivity,
+        )
+        self.recipient = recipient
+        self.release_date = release_date
+
+    def describe(self) -> str:
+        return (
+            f"Letter of Wishes '{self.title}' for {self.recipient} "
+            f"(Written: {self.date}, Releases: {self.release_date})"
+        )
+
+    def summarize(self, max_length: int = 80) -> str:
+        base_summary = super().summarize(max_length=max_length)
+        return f"{base_summary} [To: {self.recipient} | Release: {self.release_date}]"
+
+    def is_readable(self, current_date: Optional[str] = None, requester_id: Optional[str] = None) -> bool:
+        today_str = current_date or date.today().isoformat()
+        date_reached = today_str >= self.release_date
+        if requester_id is not None and requester_id != self.recipient:
+            return False
+        return date_reached
+
+
+class AudioMemoryEntry(Entry):
+    """Transcribed voice/audio memory entry with duration metadata."""
+
+    def __init__(
+        self,
+        entry_id: str,
+        title: str,
+        text: str,
+        duration_seconds: int,
+        entry_date: Optional[str] = None,
+        tags: Optional[List[str]] = None,
+        sensitivity: str = "MEDIUM",
+    ) -> None:
+        super().__init__(
+            entry_id=entry_id,
+            title=title,
+            text=text,
+            entry_date=entry_date,
+            tags=tags,
+            sensitivity=sensitivity,
+        )
+        self.duration_seconds = duration_seconds
+
+    def describe(self) -> str:
+        return f"Audio Memory '{self.title}' ({self.duration_seconds}s, recorded {self.date})"
+
+    def is_readable(self, current_date: Optional[str] = None, requester_id: Optional[str] = None) -> bool:
+        return self.duration_seconds > 0
 
 
 class Grant:
@@ -40,7 +178,7 @@ class Grant:
         self.allowed = allowed
         self.condition = condition
 
-    def permits(self, entry: DiaryEntry, action: str = "READ_MEMORIES") -> bool:
+    def permits(self, entry: Entry, action: str = "READ_MEMORIES") -> bool:
         if self.action != action:
             return False
         if self.target_type == "ALL":
@@ -84,7 +222,7 @@ class Protocol:
     def get_grants(self) -> List[Grant]:
         return list(self.__grants)
 
-    def is_authorized(self, entry: DiaryEntry, vault_state: str, action: str = "READ_MEMORIES") -> bool:
+    def is_authorized(self, entry: Entry, vault_state: str, action: str = "READ_MEMORIES") -> bool:
         if vault_state != self.required_state:
             return False
 
@@ -140,7 +278,7 @@ class Vault:
         self.vault_id = vault_id
         self.__owner_id = owner_id
         self.__state = state
-        self.__entries: Dict[str, DiaryEntry] = {}
+        self.__entries: Dict[str, Entry] = {}
 
     @property
     def state(self) -> str:
@@ -153,15 +291,22 @@ class Vault:
             raise ValueError(f"Invalid vault state: {new_state}")
         self.__state = new_state
 
-    def add_entry(self, requester: "Owner", entry: DiaryEntry) -> None:
+    def add_entry(self, requester: "Owner", entry: Entry) -> None:
         if not isinstance(requester, Owner) or requester.owner_id != self.__owner_id:
             raise VaultAccessDeniedError("Only the Vault Owner can add entries.")
+        if not isinstance(entry, Entry):
+            raise TypeError("Expected an Entry subclass instance.")
         self.__entries[entry.entry_id] = entry
 
     def entry_count(self) -> int:
         return len(self.__entries)
 
-    def read_entry(self, requester: "Owner | Beneficiary", entry_id: str) -> DiaryEntry:
+    def read_entry(
+        self,
+        requester: "Owner | Beneficiary",
+        entry_id: str,
+        current_date: Optional[str] = None,
+    ) -> Entry:
         if entry_id not in self.__entries:
             raise KeyError(f"Entry '{entry_id}' not found in vault.")
         entry = self.__entries[entry_id]
@@ -179,15 +324,24 @@ class Vault:
                 raise VaultAccessDeniedError(
                     f"Access denied for beneficiary '{requester.name}' on entry '{entry_id}'."
                 )
+            # Polymorphic readability check (works for DiaryEntry, LetterOfWishes, AudioMemoryEntry, etc.)
+            if not entry.is_readable(current_date=current_date, requester_id=requester.beneficiary_id):
+                raise VaultAccessDeniedError(
+                    f"Entry '{entry_id}' is not yet readable for beneficiary '{requester.name}'."
+                )
             return entry
 
         raise VaultAccessDeniedError("Invalid requester type.")
 
-    def list_accessible_entries(self, requester: "Owner | Beneficiary") -> List[DiaryEntry]:
-        accessible: List[DiaryEntry] = []
+    def list_accessible_entries(
+        self,
+        requester: "Owner | Beneficiary",
+        current_date: Optional[str] = None,
+    ) -> List[Entry]:
+        accessible: List[Entry] = []
         for entry_id in self.__entries:
             try:
-                accessible.append(self.read_entry(requester, entry_id))
+                accessible.append(self.read_entry(requester, entry_id, current_date=current_date))
             except VaultAccessDeniedError:
                 continue
         return accessible
