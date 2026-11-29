@@ -35,3 +35,17 @@ evernote-legacy-vault/
 1. cd frontend
 2. npm install
 3. npm run dev
+
+---
+
+## Running Automated Tests
+
+Run all automated unit, integration, and QA tamper-detection tests with one command:
+
+```bash
+python -m unittest discover -s backend/tests -v
+```
+
+- **Pipeline Coverage**: Normal and edge-case tests for `normalize_text`, `extract_names_and_topics`, `correct_text`, `diff_text`, and `run_entry_pipeline`.
+- **Hash Chain Tamper Detection**: Verifies payload edits, metadata/recipient tampering, block deletion, reordering, forged hashes, and broken pointers.
+- **Defect Policy**: Any failed test is logged as a Bug in Kaneo with the owner assigned.
