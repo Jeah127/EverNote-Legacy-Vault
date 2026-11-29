@@ -22,7 +22,7 @@ STOP_WORDS = frozenset({
     "The", "This", "That", "These", "Those", "We", "I", "You", "He", "She",
     "It", "They", "My", "Our", "Your", "His", "Her", "Their", "A", "An",
     "In", "On", "At", "To", "For", "From", "With", "And", "But", "Or",
-    "If", "When", "While", "After", "Before", "Today", "Yesterday", "Tomorrow",
+    "If", "When", "While", "After", "Before", "About", "Regarding", "Today", "Yesterday", "Tomorrow",
     "Later", "Soon", "Now", "Then", "Here", "There",
     "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
     "January", "February", "March", "April", "May", "June", "July", "August",
