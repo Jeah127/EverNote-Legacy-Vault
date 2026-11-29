@@ -4,6 +4,7 @@ import { Layout } from "./components/Layout";
 import { HomePage } from "./pages/HomePage";
 import { SignInPage } from "./pages/SignInPage";
 import { PlaceholderSection } from "./pages/PlaceholderSection";
+import { OwnerMemoriesPage } from "./pages/OwnerMemoriesPage";
 
 export function App() {
   const [currentRole, setCurrentRole] = useState<"OWNER" | "ASKER" | null>(null);
@@ -16,7 +17,7 @@ export function App() {
           <Route path="/signin" element={<SignInPage onSelectRole={setCurrentRole} />} />
 
           <Route path="/owner" element={<PlaceholderSection area="Owner Area" title="Vault Owner Dashboard" description="Overview of vault status, recent entries, and quick actions." />} />
-          <Route path="/owner/memories" element={<PlaceholderSection area="Owner Area" title="My Memories" description="Create and manage legacy memories, letters, and daily reflections." />} />
+          <Route path="/owner/memories" element={<OwnerMemoriesPage />} />
           <Route path="/owner/rules" element={<PlaceholderSection area="Owner Area" title="Family & Sharing Rules (DSL)" description="Define EBNF access rules and manage beneficiaries." />} />
           <Route path="/owner/mood" element={<PlaceholderSection area="Owner Area" title="Mood Check-In" description="Track daily mood reflections and positivity trends." />} />
           <Route path="/owner/activity" element={<PlaceholderSection area="Owner Area" title="Recent Vault Activity" description="Immutable audit log of vault events." />} />
